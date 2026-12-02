@@ -1,6 +1,10 @@
 import pandas as pd
 from sklearn.model_selection import train_test_split
-
+from sklearn.feature_selection import f_classif
+import numpy as np
+from functions import f_test_predictors
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+import os
 f=pd.read_excel('data_in/CTG.xls', sheet_name=None)
 
 d = f["Data"]
@@ -22,7 +26,7 @@ cols = list(d.columns)
 for i in range(2, 8):
     cols[i] = cols[i] + "_nr"
 d.columns = cols
-print(d.columns.is_unique)
+# print(d.columns.is_unique)
 
 #final predictors
 predictors = list(d.loc[:, "LB":"Tendency"].columns) #name of the columns
@@ -35,13 +39,35 @@ y = d["NSP"].astype(int) #target
 
 #splitting the dataset in train and test sets
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=42, stratify=y) #included stratify to keep the proportions across train and test splits
-print(X_train.shape, X_test.shape)
-print(y_train.value_counts(normalize=True))
-print(y_test.value_counts(normalize=True))
+# print(X_train.shape, X_test.shape)
+# print(y_train.value_counts(normalize=True))
+# print(y_test.value_counts(normalize=True))
 
 
 train = pd.concat([X_train, y_train], axis = 1)
 train.to_csv('data_in/CTG.csv', index_label="Id")
 X_test.to_csv("data_in/CTG_apply.csv", index_label="Id")
 y_test.to_csv("data_in/CTG_apply_real.csv", index_label="Id")
+
+# res = f_test_predictors(X_train, y_train)
+# F_sk, p_sk = f_classif(X_train, y_train)
+# print(res.head(5))
+# print(np.allclose(res.loc[X_train.columns, "F"], F_sk))
+
+
+lda = LinearDiscriminantAnalysis()
+lda.fit(X_train, y_train)
+
+# print(lda.transform(X_train))
+
+scores = pd.DataFrame(index=X_train.index, columns=["Z1", "Z2"],data=lda.transform(X_train))
+print(scores.head(5))
+
+scores.to_csv("data_out/discriminant_scores.csv", index_label="Id")
+
+res = f_test_predictors(scores, y_train)
+F_sk, p_sk = f_classif(scores, y_train)
+print(res)
+print(np.allclose(res.loc[scores.columns, "F"], F_sk))
+
 
