@@ -5,6 +5,7 @@ import numpy as np
 from functions import f_test_predictors
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 import os
+from sklearn.metrics import confusion_matrix, accuracy_score, cohen_kappa_score, classification_report
 f=pd.read_excel('data_in/CTG.xls', sheet_name=None)
 
 d = f["Data"]
@@ -61,13 +62,31 @@ lda.fit(X_train, y_train)
 # print(lda.transform(X_train))
 
 scores = pd.DataFrame(index=X_train.index, columns=["Z1", "Z2"],data=lda.transform(X_train))
-print(scores.head(5))
+# print(scores.head(5))
 
 scores.to_csv("data_out/discriminant_scores.csv", index_label="Id")
 
 res = f_test_predictors(scores, y_train)
 F_sk, p_sk = f_classif(scores, y_train)
-print(res)
-print(np.allclose(res.loc[scores.columns, "F"], F_sk))
+# print(res)
+# print(np.allclose(res.loc[scores.columns, "F"], F_sk))
 
+pred = lda.predict(X_train)
+lda_train = pd.DataFrame(
+    {"true":y_train, "predicted":pred},
+    index = X_train.index,
+)
 
+lda_train["correct"] = lda_train["true"] == lda_train["predicted"]
+lda_train.to_csv("data_out/lda_train_predictions.csv", index_label="Id")
+
+cm_raw = confusion_matrix(y_train, pred)
+cm = pd.DataFrame(index=lda.classes_, columns=lda.classes_, data = cm_raw)
+print(cm)
+
+acc_score = accuracy_score(y_train, pred)
+print(acc_score)
+ck_score = cohen_kappa_score(y_train, pred)
+print(ck_score)
+classif_report = classification_report(y_train, pred)
+print(classif_report)
