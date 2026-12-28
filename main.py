@@ -2,10 +2,13 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.feature_selection import f_classif
 import numpy as np
-from functions import f_test_predictors
+from functions import f_test_predictors, evaluate
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 import os
-from sklearn.metrics import confusion_matrix, accuracy_score, cohen_kappa_score, classification_report
+from sklearn.naive_bayes import GaussianNB
+from charts import plot_scores, plot_distributions
+
+
 f=pd.read_excel('data_in/CTG.xls', sheet_name=None)
 
 d = f["Data"]
@@ -50,9 +53,10 @@ train.to_csv('data_in/CTG.csv', index_label="Id")
 X_test.to_csv("data_in/CTG_apply.csv", index_label="Id")
 y_test.to_csv("data_in/CTG_apply_real.csv", index_label="Id")
 
-# res = f_test_predictors(X_train, y_train)
+res = f_test_predictors(X_train, y_train)
 # F_sk, p_sk = f_classif(X_train, y_train)
-# print(res.head(5))
+print(res.head(5))
+res.to_csv("data_out/f_test_predictors.csv", index_label="Predictor")
 # print(np.allclose(res.loc[X_train.columns, "F"], F_sk))
 
 
@@ -66,27 +70,39 @@ scores = pd.DataFrame(index=X_train.index, columns=["Z1", "Z2"],data=lda.transfo
 
 scores.to_csv("data_out/discriminant_scores.csv", index_label="Id")
 
-res = f_test_predictors(scores, y_train)
-F_sk, p_sk = f_classif(scores, y_train)
+res = f_test_predictors(scores, y_train) #discriminant power of the discriminant axes
 # print(res)
-# print(np.allclose(res.loc[scores.columns, "F"], F_sk))
+res.to_csv("data_out/f_test_scores.csv", index_label="Axis")
 
-pred = lda.predict(X_train)
-lda_train = pd.DataFrame(
-    {"true":y_train, "predicted":pred},
-    index = X_train.index,
-)
+bayes = GaussianNB()
+bayes.fit(X_train, y_train)
 
-lda_train["correct"] = lda_train["true"] == lda_train["predicted"]
-lda_train.to_csv("data_out/lda_train_predictions.csv", index_label="Id")
+#evaluating both models on the train set
+models = {"lda": lda, "bayes": bayes}
+rows = []
+for name, model in models.items():
+    cm, acc, kappa, recall = evaluate(model, X_train, y_train, name, "train")
+    print(name, cm, acc, kappa, recall, sep="\n")
+    rows.append({"model": name, "set": "train", "accuracy": acc, "kappa": kappa})
 
-cm_raw = confusion_matrix(y_train, pred)
-cm = pd.DataFrame(index=lda.classes_, columns=lda.classes_, data = cm_raw)
-print(cm)
+#best model is chosen by Cohen-Kappa on the train set
+best = max(rows, key=lambda r: r["kappa"])["model"]
+print("best model:", best)
 
-acc_score = accuracy_score(y_train, pred)
-print(acc_score)
-ck_score = cohen_kappa_score(y_train, pred)
-print(ck_score)
-classif_report = classification_report(y_train, pred)
-print(classif_report)
+#applying the best model on the apply set
+X_apply = pd.read_csv("data_in/CTG_apply.csv", index_col="Id")
+y_apply = pd.read_csv("data_in/CTG_apply_real.csv", index_col="Id")["NSP"] #real classes, used only for checking
+cm, acc, kappa, recall = evaluate(models[best], X_apply, y_apply, best, "apply")
+print(cm, acc, kappa, recall, sep="\n")
+rows.append({"model": best, "set": "apply", "accuracy": acc, "kappa": kappa})
+
+pd.DataFrame(rows).to_csv("data_out/model_metrics.csv", index=False)
+
+
+plot_scores(scores, y_train, "data_out/lda_scores_scatter.png")
+plot_distributions(scores, y_train, "data_out/lda_scores_distributions.png")
+
+corr = X_train.corr()
+print(corr.loc[["Mean", "Median", "Mode"], ["Mean", "Median", "Mode"]].round(2))
+X1 = X_train[y_train == 1]
+print(X1[["Mean", "Median", "Mode"]].corr().round(2))
